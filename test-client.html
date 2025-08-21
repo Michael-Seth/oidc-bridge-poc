@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OIDC Bridge Test Client</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .step {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .step h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        input, textarea, button {
+            width: 100%;
+            padding: 10px;
+            margin: 5px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #007cba;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #005a87;
+        }
+        .result {
+            background-color: #f8f9fa;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 10px;
+            font-family: monospace;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .success {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .copy-btn {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 10px;
+            font-size: 14px;
+            width: auto;
+        }
+        .copy-btn:hover {
+            background-color: #0056b3;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔐 OIDC Bridge Test Client</h1>
+        <p>Test your Firebase OIDC bridge integration step by step.</p>
+
+        <!-- Step 1: Firebase Config -->
+        <div class="step">
+            <h3>Step 1: Firebase Configuration</h3>
+            <p>Enter your Firebase project configuration:</p>
+            <input type="text" id="apiKey" placeholder="Firebase API Key">
+            <input type="text" id="authDomain" placeholder="Auth Domain (project-id.firebaseapp.com)">
+            <input type="text" id="projectId" placeholder="Project ID">
+            <button onclick="initFirebase()">Initialize Firebase</button>
+            <div id="firebaseResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Step 2: User Authentication -->
+        <div class="step">
+            <h3>Step 2: Firebase Authentication</h3>
+            <p>Sign in to get Firebase ID token or create a new account:</p>
+            <input type="email" id="email" placeholder="Email">
+            <input type="password" id="password" placeholder="Password (min 6 characters)">
+            <div style="display: flex; gap: 10px;">
+                <button onclick="signInUser()" style="flex: 1;">Sign In</button>
+                <button onclick="signUpUser()" style="flex: 1; background-color: #28a745;">Create Account</button>
+            </div>
+            <div id="authResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Step 3: Test OIDC Endpoints -->
+        <div class="step">
+            <h3>Step 3: Test OIDC Discovery</h3>
+            <p>Test the OIDC bridge endpoints:</p>
+            <input type="text" id="bridgeUrl" value="http://localhost:3000" placeholder="OIDC Bridge URL">
+            <button onclick="testDiscovery()">Test Discovery</button>
+            <button onclick="testJWKS()">Test JWKS</button>
+            <div id="discoveryResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Step 4: Authorization Flow -->
+        <div class="step">
+            <h3>Step 4: Authorization Flow</h3>
+            <p>Test the full OIDC authorization flow:</p>
+            <input type="text" id="clientId" value="test-client-123" placeholder="Client ID">
+            <input type="text" id="redirectUri" value="http://localhost:3000/callback" placeholder="Redirect URI">
+            <button onclick="startAuthFlow()">Start Authorization Flow</button>
+            <div id="authFlowResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Step 5: Token Exchange -->
+        <div class="step">
+            <h3>Step 5: Token Exchange</h3>
+            <p>Exchange authorization code for tokens:</p>
+            <input type="text" id="authCode" placeholder="Authorization Code (from URL callback)">
+            <button onclick="exchangeToken()">Exchange for Tokens</button>
+            <div id="tokenResult" class="result" style="display: none;"></div>
+        </div>
+
+        <!-- Step 6: UserInfo -->
+        <div class="step">
+            <h3>Step 6: UserInfo</h3>
+            <p>Get user information using access token:</p>
+            <input type="text" id="accessToken" placeholder="Access Token">
+            <button onclick="getUserInfo()">Get User Info</button>
+            <div id="userInfoResult" class="result" style="display: none;"></div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+
+        let app, auth;
+        window.firebaseIdToken = null;
+
+        window.initFirebase = function() {
+            const apiKey = document.getElementById('apiKey').value;
+            const authDomain = document.getElementById('authDomain').value;
+            const projectId = document.getElementById('projectId').value;
+
+            if (!apiKey || !authDomain || !projectId) {
+                showResult('firebaseResult', 'Please fill in all Firebase configuration fields', 'error');
+                return;
+            }
+
+            try {
+                const firebaseConfig = {
+                    apiKey,
+                    authDomain,
+                    projectId
+                };
+
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                showResult('firebaseResult', 'Firebase initialized successfully!', 'success');
+            } catch (error) {
+                showResult('firebaseResult', `Firebase initialization failed: ${error.message}`, 'error');
+            }
+        };
+
+        window.signInUser = async function() {
+            if (!auth) {
+                showResult('authResult', 'Please initialize Firebase first', 'error');
+                return;
+            }
+
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            if (!email || !password) {
+                showResult('authResult', 'Please enter email and password', 'error');
+                return;
+            }
+
+            try {
+                const userCredential = await signInWithEmailAndPassword(auth, email, password);
+                const idToken = await userCredential.user.getIdToken();
+                window.firebaseIdToken = idToken;
+                
+                const bridgeUrl = document.getElementById('bridgeUrl').value;
+                const authUrl = `${bridgeUrl}/authorize?client_id=test-client-123&redirect_uri=${bridgeUrl}/callback&response_type=code&scope=openid+email+profile&state=test-state-${Date.now()}&firebase_token=${encodeURIComponent(idToken)}`;
+                
+                // Clear previous content completely
+                const authResultDiv = document.getElementById('authResult');
+                authResultDiv.innerHTML = '';
+                
+                showResult('authResult', 
+                    `Sign in successful!\nUser: ${userCredential.user.email}\nID Token: ${idToken.substring(0, 50)}...\n\nReady for OIDC Bridge:\n${authUrl}`, 
+                    'success'
+                );
+                
+                // Add copy button for the auth URL
+                authResultDiv.innerHTML += `<br><button class="copy-btn" onclick="copyAuthUrl('${authUrl}')">📋 Copy Authorization URL</button>`;
+            } catch (error) {
+                showResult('authResult', `Sign in failed: ${error.message}`, 'error');
+            }
+        };
+
+        window.signUpUser = async function() {
+            if (!auth) {
+                showResult('authResult', 'Please initialize Firebase first', 'error');
+                return;
+            }
+
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            if (!email || !password) {
+                showResult('authResult', 'Please enter email and password', 'error');
+                return;
+            }
+
+            if (password.length < 6) {
+                showResult('authResult', 'Password must be at least 6 characters long', 'error');
+                return;
+            }
+
+            try {
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                const idToken = await userCredential.user.getIdToken();
+                window.firebaseIdToken = idToken;
+                
+                const bridgeUrl = document.getElementById('bridgeUrl').value;
+                const authUrl = `${bridgeUrl}/authorize?client_id=test-client-123&redirect_uri=${bridgeUrl}/callback&response_type=code&scope=openid+email+profile&state=test-state-${Date.now()}&firebase_token=${encodeURIComponent(idToken)}`;
+                
+                // Clear previous content completely
+                const authResultDiv = document.getElementById('authResult');
+                authResultDiv.innerHTML = '';
+                
+                showResult('authResult', 
+                    `Account created successfully!\nUser: ${userCredential.user.email}\nID Token: ${idToken.substring(0, 50)}...\n\nReady for OIDC Bridge:\n${authUrl}`, 
+                    'success'
+                );
+                
+                // Add copy button for the auth URL
+                authResultDiv.innerHTML += `<br><button class="copy-btn" onclick="copyAuthUrl('${authUrl}')">📋 Copy Authorization URL</button>`;
+            } catch (error) {
+                let errorMessage = error.message;
+                
+                if (error.code === 'auth/email-already-in-use') {
+                    errorMessage = 'This email is already registered. Try signing in instead.';
+                } else if (error.code === 'auth/weak-password') {
+                    errorMessage = 'Password is too weak. Please use at least 6 characters.';
+                } else if (error.code === 'auth/invalid-email') {
+                    errorMessage = 'Please enter a valid email address.';
+                }
+                
+                showResult('authResult', `Account creation failed: ${errorMessage}`, 'error');
+            }
+        };
+
+        window.testDiscovery = async function() {
+            const bridgeUrl = document.getElementById('bridgeUrl').value;
+            
+            try {
+                const response = await fetch(`${bridgeUrl}/.well-known/openid-configuration`);
+                const data = await response.json();
+                showResult('discoveryResult', `Discovery Response:\n${JSON.stringify(data, null, 2)}`, 'success');
+            } catch (error) {
+                showResult('discoveryResult', `Discovery test failed: ${error.message}`, 'error');
+            }
+        };
+
+        window.testJWKS = async function() {
+            const bridgeUrl = document.getElementById('bridgeUrl').value;
+            
+            try {
+                const response = await fetch(`${bridgeUrl}/.well-known/jwks.json`);
+                const data = await response.json();
+                showResult('discoveryResult', `JWKS Response:\n${JSON.stringify(data, null, 2)}`, 'success');
+            } catch (error) {
+                showResult('discoveryResult', `JWKS test failed: ${error.message}`, 'error');
+            }
+        };
+
+        window.startAuthFlow = function() {
+            if (!window.firebaseIdToken) {
+                showResult('authFlowResult', 'Please sign in first to get Firebase ID token', 'error');
+                return;
+            }
+
+            const bridgeUrl = document.getElementById('bridgeUrl').value;
+            const clientId = document.getElementById('clientId').value;
+            const redirectUri = document.getElementById('redirectUri').value;
+
+            const params = new URLSearchParams({
+                client_id: clientId,
+                redirect_uri: redirectUri,
+                response_type: 'code',
+                scope: 'openid email profile',
+                state: 'test-state-' + Date.now(),
+                firebase_token: window.firebaseIdToken
+            });
+
+            const authUrl = `${bridgeUrl}/authorize?${params}`;
+            
+            if (confirm('🚀 Ready to start authorization flow?\n\nThis will open the authorization URL in a new tab.\n\nMake sure your OIDC bridge server is running on localhost:3000')) {
+                window.open(authUrl, '_blank');
+            } else {
+                showResult('authFlowResult', 
+                    `Authorization URL generated:\n${authUrl}\n\nClick the link below to start the flow:`, 
+                    'success'
+                );
+                
+                // Add clickable link
+                const result = document.getElementById('authFlowResult');
+                result.innerHTML += `<br><br><a href="${authUrl}" target="_blank" style="color: #007cba; text-decoration: underline;">Start Authorization Flow</a>`;
+            }
+        };
+
+        window.exchangeToken = async function() {
+            const bridgeUrl = document.getElementById('bridgeUrl').value;
+            const authCode = document.getElementById('authCode').value;
+            const clientId = document.getElementById('clientId').value;
+            const redirectUri = document.getElementById('redirectUri').value;
+
+            if (!authCode) {
+                showResult('tokenResult', 'Please enter the authorization code from the callback URL', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${bridgeUrl}/token`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: new URLSearchParams({
+                        grant_type: 'authorization_code',
+                        code: authCode,
+                        redirect_uri: redirectUri,
+                        client_id: clientId
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    // Auto-fill access token for next step
+                    document.getElementById('accessToken').value = data.access_token;
+                    showResult('tokenResult', `Token Exchange Successful!\n${JSON.stringify(data, null, 2)}`, 'success');
+                } else {
+                    showResult('tokenResult', `Token exchange failed:\n${JSON.stringify(data, null, 2)}`, 'error');
+                }
+            } catch (error) {
+                showResult('tokenResult', `Token exchange failed: ${error.message}`, 'error');
+            }
+        };
+
+        window.getUserInfo = async function() {
+            const bridgeUrl = document.getElementById('bridgeUrl').value;
+            const accessToken = document.getElementById('accessToken').value;
+
+            if (!accessToken) {
+                showResult('userInfoResult', 'Please enter the access token', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${bridgeUrl}/userinfo`, {
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showResult('userInfoResult', `UserInfo Response:\n${JSON.stringify(data, null, 2)}`, 'success');
+                } else {
+                    showResult('userInfoResult', `UserInfo request failed:\n${JSON.stringify(data, null, 2)}`, 'error');
+                }
+            } catch (error) {
+                showResult('userInfoResult', `UserInfo request failed: ${error.message}`, 'error');
+            }
+        };
+
+        window.copyAuthUrl = function(url) {
+            navigator.clipboard.writeText(url).then(() => {
+                alert('✅ Authorization URL copied to clipboard!');
+            }).catch(() => {
+                // Fallback for older browsers
+                const textArea = document.createElement('textarea');
+                textArea.value = url;
+                document.body.appendChild(textArea);
+                textArea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textArea);
+                alert('✅ Authorization URL copied to clipboard!');
+            });
+        };
+
+        function showResult(elementId, message, type) {
+            const element = document.getElementById(elementId);
+            element.textContent = message;
+            element.className = `result ${type}`;
+            element.style.display = 'block';
+        }
+
+        // Auto-fill redirect URI with current origin
+        window.addEventListener('load', function() {
+            const currentOrigin = window.location.origin;
+            document.getElementById('redirectUri').value = `${currentOrigin}/callback`;
+        });
+    </script>
+</body>
+</html>

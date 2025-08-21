@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Get Firebase ID Token</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        input, button {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+        button {
+            background-color: #4285f4;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #3367d6;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        .result {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            margin-top: 15px;
+            font-family: monospace;
+            word-break: break-all;
+            font-size: 12px;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .success {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .copy-btn {
+            background-color: #28a745;
+            margin-top: 10px;
+            padding: 8px;
+            font-size: 12px;
+        }
+        .copy-btn:hover {
+            background-color: #218838;
+        }
+        .instructions {
+            background-color: #e3f2fd;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            border-left: 4px solid #2196f3;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔥 Firebase ID Token Generator</h1>
+        
+        <div class="instructions">
+            <h3>Instructions:</h3>
+            <ol>
+                <li>Get your Firebase config from <a href="https://console.firebase.google.com" target="_blank">Firebase Console</a></li>
+                <li>Go to Project Settings → General → Your apps → Web app config</li>
+                <li>Copy the config values below</li>
+                <li>Make sure you have a user account in Firebase Authentication</li>
+            </ol>
+        </div>
+
+        <h3>Firebase Configuration</h3>
+        <input type="text" id="apiKey" placeholder="API Key (from Firebase config)">
+        <input type="text" id="authDomain" placeholder="Auth Domain (project-id.firebaseapp.com)">
+        <input type="text" id="projectId" placeholder="Project ID">
+        <button onclick="initFirebase()">Initialize Firebase</button>
+
+        <h3>User Authentication</h3>
+        <input type="email" id="email" placeholder="Your email address">
+        <input type="password" id="password" placeholder="Your password">
+        <div style="display: flex; gap: 10px;">
+            <button id="signInBtn" onclick="signInAndGetToken()" disabled style="flex: 1;">Sign In & Get Token</button>
+            <button id="signUpBtn" onclick="signUpAndGetToken()" disabled style="flex: 1; background-color: #28a745;">Create Account & Get Token</button>
+        </div>
+
+        <div id="result" style="display: none;"></div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+
+        let app, auth;
+
+        window.initFirebase = function() {
+            const apiKey = document.getElementById('apiKey').value;
+            const authDomain = document.getElementById('authDomain').value;
+            const projectId = document.getElementById('projectId').value;
+
+            if (!apiKey || !authDomain || !projectId) {
+                showResult('Please fill in all Firebase configuration fields', 'error');
+                return;
+            }
+
+            try {
+                const firebaseConfig = {
+                    apiKey,
+                    authDomain,
+                    projectId
+                };
+
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                
+                // Enable both buttons
+                document.getElementById('signInBtn').disabled = false;
+                document.getElementById('signUpBtn').disabled = false;
+                showResult('✅ Firebase initialized successfully! You can now sign in or create an account.', 'success');
+            } catch (error) {
+                showResult(`❌ Firebase initialization failed: ${error.message}`, 'error');
+            }
+        };
+
+        window.signInAndGetToken = async function() {
+            if (!auth) {
+                showResult('❌ Please initialize Firebase first', 'error');
+                return;
+            }
+
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            if (!email || !password) {
+                showResult('❌ Please enter email and password', 'error');
+                return;
+            }
+
+            const signInBtn = document.getElementById('signInBtn');
+            signInBtn.disabled = true;
+            signInBtn.textContent = 'Signing in...';
+
+            try {
+                const userCredential = await signInWithEmailAndPassword(auth, email, password);
+                const idToken = await userCredential.user.getIdToken();
+                
+                const resultHtml = `
+                    <div class="success">
+                        <h4>✅ Authentication Successful!</h4>
+                        <p><strong>User:</strong> ${userCredential.user.email}</p>
+                        <p><strong>User ID:</strong> ${userCredential.user.uid}</p>
+                        <p><strong>Firebase ID Token:</strong></p>
+                        <div style="background: #fff; padding: 10px; border: 1px solid #ddd; border-radius: 4px; margin: 10px 0; word-break: break-all; font-size: 11px;">
+                            ${idToken}
+                        </div>
+                        <button class="copy-btn" onclick="copyToken('${idToken}')">📋 Copy Token</button>
+                        <button class="copy-btn" onclick="testWithOIDC('${idToken}')">🚀 Test with OIDC Bridge</button>
+                    </div>
+                `;
+                
+                document.getElementById('result').innerHTML = resultHtml;
+                document.getElementById('result').style.display = 'block';
+                
+            } catch (error) {
+                showResult(`❌ Sign in failed: ${error.message}`, 'error');
+            } finally {
+                signInBtn.disabled = false;
+                signInBtn.textContent = 'Sign In & Get Token';
+            }
+        };
+
+        window.signUpAndGetToken = async function() {
+            if (!auth) {
+                showResult('❌ Please initialize Firebase first', 'error');
+                return;
+            }
+
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            if (!email || !password) {
+                showResult('❌ Please enter email and password', 'error');
+                return;
+            }
+
+            if (password.length < 6) {
+                showResult('❌ Password must be at least 6 characters long', 'error');
+                return;
+            }
+
+            const signUpBtn = document.getElementById('signUpBtn');
+            signUpBtn.disabled = true;
+            signUpBtn.textContent = 'Creating account...';
+
+            try {
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                const idToken = await userCredential.user.getIdToken();
+                
+                const resultHtml = `
+                    <div class="success">
+                        <h4>✅ Account Created Successfully!</h4>
+                        <p><strong>New User:</strong> ${userCredential.user.email}</p>
+                        <p><strong>User ID:</strong> ${userCredential.user.uid}</p>
+                        <p><strong>Firebase ID Token:</strong></p>
+                        <div style="background: #fff; padding: 10px; border: 1px solid #ddd; border-radius: 4px; margin: 10px 0; word-break: break-all; font-size: 11px;">
+                            ${idToken}
+                        </div>
+                        <button class="copy-btn" onclick="copyToken('${idToken}')">📋 Copy Token</button>
+                        <button class="copy-btn" onclick="testWithOIDC('${idToken}')">🚀 Test with OIDC Bridge</button>
+                    </div>
+                `;
+                
+                document.getElementById('result').innerHTML = resultHtml;
+                document.getElementById('result').style.display = 'block';
+                
+            } catch (error) {
+                let errorMessage = error.message;
+                
+                // Provide user-friendly error messages
+                if (error.code === 'auth/email-already-in-use') {
+                    errorMessage = 'This email is already registered. Try signing in instead.';
+                } else if (error.code === 'auth/weak-password') {
+                    errorMessage = 'Password is too weak. Please use at least 6 characters.';
+                } else if (error.code === 'auth/invalid-email') {
+                    errorMessage = 'Please enter a valid email address.';
+                }
+                
+                showResult(`❌ Account creation failed: ${errorMessage}`, 'error');
+            } finally {
+                signUpBtn.disabled = false;
+                signUpBtn.textContent = 'Create Account & Get Token';
+            }
+        };
+
+        window.copyToken = function(token) {
+            navigator.clipboard.writeText(token).then(() => {
+                alert('✅ Token copied to clipboard!');
+            }).catch(() => {
+                // Fallback for older browsers
+                const textArea = document.createElement('textarea');
+                textArea.value = token;
+                document.body.appendChild(textArea);
+                textArea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textArea);
+                alert('✅ Token copied to clipboard!');
+            });
+        };
+
+        window.testWithOIDC = function(token) {
+            const bridgeUrl = 'http://localhost:3000';
+            const clientId = 'test-client-123';
+            const redirectUri = `${window.location.origin}/callback`;
+            
+            const params = new URLSearchParams({
+                client_id: clientId,
+                redirect_uri: redirectUri,
+                response_type: 'code',
+                scope: 'openid email profile',
+                state: 'test-state-' + Date.now(),
+                firebase_token: token
+            });
+
+            const authUrl = `${bridgeUrl}/authorize?${params}`;
+            
+            if (confirm('🚀 Ready to test with OIDC Bridge?\n\nThis will open the authorization URL in a new tab.\n\nMake sure your OIDC bridge server is running on localhost:3000')) {
+                window.open(authUrl, '_blank');
+            }
+        };
+
+        function showResult(message, type) {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = `<div class="${type}">${message}</div>`;
+            resultDiv.style.display = 'block';
+        }
+
+        // Auto-focus first input
+        window.addEventListener('load', function() {
+            document.getElementById('apiKey').focus();
+        });
+    </script>
+</body>
+</html>

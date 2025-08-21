@@ -1,0 +1,102 @@
+<!-- AM-Set-Target-URL.xml -->
+<AssignMessage async="false" continueOnError="false" enabled="true" name="AM-Set-Target-URL">
+    <DisplayName>Set Target URL</DisplayName>
+    <Properties/>
+    <AssignTo createNew="false" transport="http" type="request"/>
+    <Set>
+        <Headers>
+            <Header name="Host">{target.host}</Header>
+        </Headers>
+    </Set>
+    <AssignVariable>
+        <Name>target.url</Name>
+        <Value>https://your-oidc-bridge.herokuapp.com</Value>
+    </AssignVariable>
+</AssignMessage>
+
+<!-- AM-Cors-Headers.xml -->
+<AssignMessage async="false" continueOnError="false" enabled="true" name="AM-Cors-Headers">
+    <DisplayName>Add CORS Headers</DisplayName>
+    <Properties/>
+    <AssignTo createNew="false" transport="http" type="response"/>
+    <Set>
+        <Headers>
+            <Header name="Access-Control-Allow-Origin">*</Header>
+            <Header name="Access-Control-Allow-Methods">GET, POST, OPTIONS</Header>
+            <Header name="Access-Control-Allow-Headers">Authorization, Content-Type</Header>
+            <Header name="Access-Control-Max-Age">3600</Header>
+        </Headers>
+    </Set>
+</AssignMessage>
+
+<!-- AM-Security-Headers.xml -->
+<AssignMessage async="false" continueOnError="false" enabled="true" name="AM-Security-Headers">
+    <DisplayName>Add Security Headers</DisplayName>
+    <Properties/>
+    <AssignTo createNew="false" transport="http" type="response"/>
+    <Set>
+        <Headers>
+            <Header name="X-Content-Type-Options">nosniff</Header>
+            <Header name="X-Frame-Options">DENY</Header>
+            <Header name="X-XSS-Protection">1; mode=block</Header>
+            <Header name="Strict-Transport-Security">max-age=31536000; includeSubDomains</Header>
+            <Header name="Content-Security-Policy">default-src 'self'</Header>
+        </Headers>
+    </Set>
+</AssignMessage>
+
+<!-- AM-Rate-Limit-Auth.xml -->
+<Quota async="false" continueOnError="false" enabled="true" name="AM-Rate-Limit-Auth">
+    <DisplayName>Rate Limit Authorization</DisplayName>
+    <Properties/>
+    <Allow count="100"/>
+    <Interval>1</Interval>
+    <TimeUnit>minute</TimeUnit>
+    <Identifier ref="client_id"/>
+    <Distributed>true</Distributed>
+    <Synchronous>true</Synchronous>
+</Quota>
+
+<!-- AM-Rate-Limit-Token.xml -->
+<Quota async="false" continueOnError="false" enabled="true" name="AM-Rate-Limit-Token">
+    <DisplayName>Rate Limit Token</DisplayName>
+    <Properties/>
+    <Allow count="50"/>
+    <Interval>1</Interval>
+    <TimeUnit>minute</TimeUnit>
+    <Identifier ref="client_id"/>
+    <Distributed>true</Distributed>
+    <Synchronous>true</Synchronous>
+</Quota>
+
+<!-- AM-Cache-Discovery.xml -->
+<ResponseCache async="false" continueOnError="false" enabled="true" name="AM-Cache-Discovery">
+    <DisplayName>Cache Discovery Response</DisplayName>
+    <Properties/>
+    <CacheKey>
+        <Prefix/>
+        <KeyFragment ref="request.uri"/>
+    </CacheKey>
+    <Scope>Exclusive</Scope>
+    <ExpirySettings>
+        <ExpiryDate/>
+        <TimeOfDay/>
+        <TimeoutInSec ref="">3600</TimeoutInSec>
+    </ExpirySettings>
+</ResponseCache>
+
+<!-- AM-Cache-JWKS.xml -->
+<ResponseCache async="false" continueOnError="false" enabled="true" name="AM-Cache-JWKS">
+    <DisplayName>Cache JWKS Response</DisplayName>
+    <Properties/>
+    <CacheKey>
+        <Prefix/>
+        <KeyFragment ref="request.uri"/>
+    </CacheKey>
+    <Scope>Exclusive</Scope>
+    <ExpirySettings>
+        <ExpiryDate/>
+        <TimeOfDay/>
+        <TimeoutInSec ref="">1800</TimeoutInSec>
+    </ExpirySettings>
+</ResponseCache>
